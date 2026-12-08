@@ -1,0 +1,41 @@
+appId: com.installer.desktop
+productName: installer
+# electron-builder 需要固定版本号；需与 pnpm-workspace.yaml 中 catalog.electron 保持一致
+electronVersion: 45.6.1
+directories:
+  buildResources: resources
+  output: release
+files:
+  - out/**
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}'
+  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+asarUnpack:
+  - resources/**
+# pnpm 下不执行 electron-builder 的 npm rebuild，避免失败
+npmRebuild: false
+# 打包时下载 Electron 分发镜像（国内加速）
+electronDownload:
+  mirror: https://npmmirror.com/mirrors/electron/
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - dmg
+    - zip
+win:
+  target:
+    - nsis
+nsis:
+  artifactName: installer.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Utility
+publish: null

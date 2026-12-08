@@ -1,0 +1,38 @@
+{
+  "name": "installer",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.28.8",
+  "description": "Vue 3 + Electron monorepo managed by Turborepo",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "package": "turbo run package",
+    "make": "turbo run make",
+    "clean": "turbo run clean",
+    "postinstall": "node scripts/ensure-electron.mjs",
+    "prepare": "simple-git-hooks"
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "catalog:",
+    "@commitlint/cli": "catalog:",
+    "@commitlint/config-conventional": "catalog:",
+    "eslint": "catalog:",
+    "eslint-plugin-format": "catalog:",
+    "lint-staged": "catalog:",
+    "simple-git-hooks": "catalog:",
+    "turbo": "catalog:"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpx lint-staged",
+    "commit-msg": "pnpx commitlint --edit \"$1\""
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue,json,jsonc,yaml,yml,md}": "eslint --fix"
+  }
+}

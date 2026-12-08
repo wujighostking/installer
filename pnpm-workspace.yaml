@@ -1,0 +1,64 @@
+# pnpm workspace + central dependency catalog
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Electron 及其打包工具（electron-builder）在扁平 node_modules 下解析
+# electron 二进制与原生模块最可靠，故此处使用 hoisted 链接模式。
+nodeLinker: hoisted
+shellEmulator: true
+
+# ---------------------------------------------------------------------------
+# catalog：集中管理所有外部依赖版本，各 package.json 中以 `catalog:` 引用
+# ---------------------------------------------------------------------------
+catalog:
+  # Vue 生态
+  vue: ^3.5.47
+  vue-router: ^5.6.1
+  pinia: ^4.1.0
+  '@vitejs/plugin-vue': ^6.1.1
+  vue-tsc: ^3.4.1
+
+  # 构建 / 工具链
+  vite: ^8.4.2
+  typescript: ^5.9.3
+  '@types/node': ^24.0.0
+  turbo: ^2.11.14
+
+  # 代码规范
+  eslint: ^10.16.0
+  '@antfu/eslint-config': ^10.0.0
+  # formatters: true 所需的格式化插件，避免每次 lint 触发交互式安装提示
+  eslint-plugin-format: ^1.1.0
+
+  # 提交规范（commitlint + simple-git-hooks + lint-staged）
+  # 注意：commitlint 21.x 要求 Node >=22.12，lint-staged 17.x 要求 Node >=22.22，
+  #       此处均锁定兼容 Node >=20 的版本
+  '@commitlint/cli': ^20.5.3
+  '@commitlint/config-conventional': ^20.5.3
+  simple-git-hooks: ^2.14.0
+  lint-staged: ^16.4.0
+
+  # Electron
+  # 注意：升级 electron 时需同步 apps/desktop/electron-builder.yml 中的 electronVersion
+  electron: ^45.6.1
+  electron-vite: ^6.0.0
+  electron-builder: ^26.18.0
+
+# ---------------------------------------------------------------------------
+# allowBuilds：pnpm 默认阻止依赖的安装脚本，此处显式放行需要原生构建的包
+# ---------------------------------------------------------------------------
+allowBuilds:
+  electron: true
+  electron-winstaller: true
+  app-builder-bin: true
+  dmg-license: true
+  esbuild: true
+  simple-git-hooks: true
+
+# pnpm 自动维护的供应链策略
+minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeExclude:
+  - vite@8.4.2
+
+trustPolicy: no-downgrade
