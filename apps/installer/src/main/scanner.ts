@@ -1,6 +1,6 @@
 import type { InstalledApp } from '@installer/shared'
 import { execFile } from 'node:child_process'
-import { readdir, readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -54,6 +54,72 @@ async function readMacInfoPlist(appPath: string): Promise<Record<string, unknown
   }
 }
 
+interface HomebrewCask {
+  token?: string
+  name?: string[]
+  homepage?: string
+  url?: string
+}
+
+/** 从 Homebrew 获取本机已安装 cask 的应用名 → 下载地址映射 */
+async function readHomebrewCaskMap(): Promise<Map<string, string>> {
+  const map = new Map<string, string>()
+  try {
+    const { stdout } = await execFileAsync('brew', [
+      'info',
+      '--cask',
+      '--json=v2',
+      '--installed',
+    ])
+    const parsed = JSON.parse(stdout) as { casks?: HomebrewCask[] }
+    for (const cask of parsed.casks ?? []) {
+      // 安装包直链应为 cask.url；homepage 是项目官网，不是安装包下载地址
+      const url = cask.url || ''
+      if (!url)
+        continue
+      for (const name of cask.name ?? [])
+        map.set(name.toLowerCase(), url)
+      if (cask.token)
+        map.set(cask.token.toLowerCase(), url)
+    }
+  }
+  catch {
+    // Homebrew 未安装或调用失败时忽略
+  }
+  return map
+}
+
+/** 判断应用是否来自 Mac App Store（存在 _MASReceipt 凭证） */
+async function hasMASReceipt(appPath: string): Promise<boolean> {
+  try {
+    await access(join(appPath, 'Contents', '_MASReceipt', 'receipt'))
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+/** 通过 iTunes Search API 按 bundleId 查询 App Store 下载地址 */
+async function resolveAppStoreUrl(bundleId: string): Promise<string> {
+  const url = `https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(bundleId)}&country=CN`
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok)
+      return ''
+    const json = await res.json() as {
+      resultCount?: number
+      results?: Array<{ trackViewUrl?: string }>
+    }
+    return json.results?.[0]?.trackViewUrl ?? ''
+  }
+  catch {
+    return ''
+  }
+}
+
 async function scanMacApps(): Promise<InstalledApp[]> {
   // 仅扫描用户应用目录；/System/Applications 为系统预装应用目录，直接排除
   const appDirs = [
@@ -80,18 +146,31 @@ async function scanMacApps(): Promise<InstalledApp[]> {
     }
   }
 
+  const homebrewMap = await readHomebrewCaskMap()
+
   const apps = await mapLimit(candidates, 8, async (appPath): Promise<InstalledApp> => {
     const plist = await readMacInfoPlist(appPath)
     const fallbackName = appPath.split('/').pop()!.replace(/\.app$/, '')
+    const id = stringValue(plist?.CFBundleIdentifier) ?? appPath
+    const name = stringValue(plist?.CFBundleDisplayName)
+      ?? stringValue(plist?.CFBundleName)
+      ?? fallbackName
+
+    // 尽力获取下载地址：优先 Homebrew cask，其次 Mac App Store
+    let downloadUrl = homebrewMap.get(name.toLowerCase())
+      ?? homebrewMap.get(fallbackName.toLowerCase())
+      ?? ''
+    if (!downloadUrl && await hasMASReceipt(appPath))
+      downloadUrl = await resolveAppStoreUrl(id)
+
     return {
-      id: stringValue(plist?.CFBundleIdentifier) ?? appPath,
-      name: stringValue(plist?.CFBundleDisplayName)
-        ?? stringValue(plist?.CFBundleName)
-        ?? fallbackName,
+      id,
+      name,
       version: stringValue(plist?.CFBundleShortVersionString)
         ?? stringValue(plist?.CFBundleVersion)
         ?? '',
       path: appPath,
+      downloadUrl,
     }
   })
 
@@ -118,7 +197,7 @@ async function scanWindowsApps(): Promise<InstalledApp[]> {
     ')',
     '$items = foreach ($p in $paths) { Get-ItemProperty $p -ErrorAction SilentlyContinue }',
     '$items | Where-Object { $_.DisplayName } |',
-    '  Select-Object DisplayName, DisplayVersion, InstallLocation, PSChildName |',
+    '  Select-Object DisplayName, DisplayVersion, InstallLocation, PSChildName, URLInfoAbout |',
     '  ConvertTo-Json -Compress',
   ].join('\n')
 
@@ -149,6 +228,7 @@ async function scanWindowsApps(): Promise<InstalledApp[]> {
         name: stringValue(record.DisplayName) ?? '',
         version: stringValue(record.DisplayVersion) ?? '',
         path: stringValue(record.InstallLocation) ?? '',
+        downloadUrl: stringValue(record.URLInfoAbout) ?? '',
       } satisfies InstalledApp
     })
   }
@@ -238,6 +318,7 @@ async function scanLinuxApps(): Promise<InstalledApp[]> {
       name: entry.name,
       version: '',
       path: file,
+      downloadUrl: '',
     }
   })
 

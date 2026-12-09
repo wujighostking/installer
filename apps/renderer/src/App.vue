@@ -8,9 +8,6 @@ import { RouterLink, RouterView } from 'vue-router'
       <RouterLink class="nav-link" to="/">
         已安装应用
       </RouterLink>
-      <RouterLink class="nav-link" to="/setting">
-        设置
-      </RouterLink>
     </header>
     <main class="app-main">
       <RouterView />
