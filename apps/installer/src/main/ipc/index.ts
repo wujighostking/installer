@@ -1,14 +1,11 @@
 import type {
-  DownloadInstallerRequest,
-  DownloadInstallerResult,
-  DownloadProgress,
+  ExportInstalledAppsResult,
   InstalledApp,
   IpcResult,
 } from '@installer/shared'
-import { mkdir } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { IPC_CHANNELS } from '@installer/shared'
-import { app, dialog, ipcMain } from 'electron'
-import { downloadInstaller } from '../downloader'
+import { dialog, ipcMain } from 'electron'
 import { scanInstalledApps } from '../scanner'
 
 function errorMessage(error: unknown): string {
@@ -32,56 +29,43 @@ export function registerAppIpc(): void {
   })
 
   ipcMain.handle(
-    IPC_CHANNELS.downloadInstaller,
-    async (event, req: DownloadInstallerRequest): Promise<IpcResult<DownloadInstallerResult>> => {
-      const onProgress = (progress: DownloadProgress): void => {
-        if (!event.sender.isDestroyed())
-          event.sender.send(IPC_CHANNELS.downloadProgress, progress)
-      }
-
+    IPC_CHANNELS.exportInstalledApps,
+    async (): Promise<IpcResult<ExportInstalledAppsResult>> => {
       try {
-        const targetDir = req.targetDir || app.getPath('downloads')
-        await mkdir(targetDir, { recursive: true })
-        const data = await downloadInstaller({
-          app: req.app,
-          targetDir,
-          onProgress,
+        const apps = await scanInstalledApps()
+        const result = await dialog.showSaveDialog({
+          title: '导出应用设置',
+          defaultPath: 'installed-apps.json',
+          filters: [
+            {
+              name: 'JSON',
+              extensions: ['json'],
+            },
+          ],
         })
-        onProgress({
-          appId: req.app.id,
-          name: req.app.name,
-          phase: 'done',
-          filePath: data.filePath,
-        })
-        return { success: true, data }
+        if (result.canceled || !result.filePath) {
+          return {
+            success: true,
+            data: { exported: false },
+          }
+        }
+
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          apps,
+        }
+        await writeFile(result.filePath, JSON.stringify(payload, null, 2), 'utf8')
+        return {
+          success: true,
+          data: { exported: true, filePath: result.filePath },
+        }
       }
       catch (error) {
-        const message = errorMessage(error)
-        onProgress({
-          appId: req.app.id,
-          name: req.app.name,
-          phase: 'error',
-          error: message,
-        })
-        return { success: false, error: message }
+        return {
+          success: false,
+          error: errorMessage(error),
+        }
       }
     },
   )
-
-  ipcMain.handle(IPC_CHANNELS.chooseDirectory, async (): Promise<IpcResult<string | null>> => {
-    try {
-      const result = await dialog.showOpenDialog({
-        properties: ['openDirectory', 'createDirectory'],
-      })
-      if (result.canceled || result.filePaths.length === 0)
-        return { success: true, data: null }
-      return { success: true, data: result.filePaths[0]! }
-    }
-    catch (error) {
-      return {
-        success: false,
-        error: errorMessage(error),
-      }
-    }
-  })
 }
