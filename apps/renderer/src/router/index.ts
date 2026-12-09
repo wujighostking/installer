@@ -5,6 +5,11 @@ const router = createRouter({
   routes: [
     {
       path: '/',
+      name: 'installed-apps',
+      component: () => import('../views/InstalledAppsView.vue'),
+    },
+    {
+      path: '/setting',
       name: 'setting',
       component: () => import('../views/SettingView.vue'),
     },

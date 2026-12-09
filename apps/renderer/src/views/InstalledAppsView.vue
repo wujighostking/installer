@@ -1,0 +1,136 @@
+<script setup lang="ts">
+import type { InstalledApp } from '@installer/shared'
+import { computed, onMounted, ref } from 'vue'
+
+const loading = ref(false)
+const error = ref('')
+const keyword = ref('')
+const apps = ref<InstalledApp[]>([])
+
+const filteredApps = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw)
+    return apps.value
+  return apps.value.filter((app) => {
+    return [
+      app.name,
+      app.id,
+      app.version,
+      app.path,
+    ]
+      .some(value => value.toLowerCase().includes(kw))
+  })
+})
+
+async function scan(): Promise<void> {
+  loading.value = true
+  error.value = ''
+  try {
+    const result = await window.api.scanInstalledApps()
+    if (result.success) {
+      apps.value = result.data
+    }
+    else {
+      error.value = result.error
+    }
+  }
+  catch (e) {
+    error.value = e instanceof Error
+      ? e.message
+      : String(e)
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+onMounted(scan)
+</script>
+
+<template>
+  <div class="installed-apps">
+    <div class="toolbar">
+      <div>
+        <h2 class="title">
+          已安装应用
+        </h2>
+        <span class="count">共 {{ filteredApps.length }} 个</span>
+      </div>
+      <div class="toolbar-actions">
+        <el-input
+          v-model="keyword"
+          placeholder="搜索名称 / 标识 / 版本 / 路径"
+          clearable
+          class="search"
+        />
+        <el-button type="primary" :loading="loading" @click="scan">
+          重新扫描
+        </el-button>
+      </div>
+    </div>
+
+    <el-alert
+      v-if="error"
+      :title="`扫描失败：${error}`"
+      type="error"
+      show-icon
+      :closable="false"
+      class="error"
+    />
+
+    <el-table
+      :data="filteredApps"
+      border
+      stripe
+      :empty-text="loading ? '正在扫描本机已安装应用…' : '未扫描到应用'"
+      class="table"
+    >
+      <el-table-column type="index" label="#" width="60" align="center" />
+      <el-table-column prop="name" label="名称" min-width="200" show-overflow-tooltip />
+      <el-table-column prop="version" label="版本" width="140" show-overflow-tooltip />
+      <el-table-column prop="id" label="标识" min-width="220" show-overflow-tooltip />
+      <el-table-column prop="path" label="安装路径" min-width="320" show-overflow-tooltip />
+    </el-table>
+  </div>
+</template>
+
+<style scoped>
+.installed-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+}
+
+.count {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.search {
+  width: 280px;
+}
+
+.error {
+  width: 100%;
+}
+
+.table {
+  width: 100%;
+}
+</style>
