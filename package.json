@@ -12,6 +12,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
+    "lint:fix": "turbo run lint:fix",
     "package": "turbo run package",
     "make": "turbo run make",
     "clean": "turbo run clean",

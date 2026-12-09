@@ -2,7 +2,9 @@
 </script>
 
 <template>
-  <div class="setting" />
+  <div class="setting">
+    hello
+  </div>
 </template>
 
 <style scoped>

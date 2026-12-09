@@ -9,6 +9,7 @@
     "build": "electron-vite build && node ../../scripts/copy-renderer.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "package": "electron-vite build && node ../../scripts/copy-renderer.mjs && electron-builder --dir",
     "make": "electron-vite build && node ../../scripts/copy-renderer.mjs && electron-builder",
     "clean": "rm -rf out release"
