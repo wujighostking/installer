@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 
 const loading = ref(false)
 const exporting = ref(false)
+const importing = ref(false)
 const error = ref('')
 const keyword = ref('')
 const apps = ref<InstalledApp[]>([])
@@ -70,6 +71,58 @@ async function exportApps(): Promise<void> {
   }
 }
 
+async function importApps(): Promise<void> {
+  importing.value = true
+  try {
+    const importResult = await window.api.importInstalledApps()
+    if (!importResult.success) {
+      ElMessage.error(importResult.error)
+      return
+    }
+    if (!importResult.data.imported) {
+      ElMessage.info('已取消导入')
+      return
+    }
+
+    const imported = importResult.data.apps
+    apps.value = imported
+    ElMessage.success(`已导入 ${imported.length} 个应用：${importResult.data.filePath}`)
+
+    const downloadable = imported.filter(app => app.downloadUrl)
+    if (downloadable.length === 0) {
+      ElMessage.warning('导入的应用中没有可用的下载地址')
+      return
+    }
+
+    const dlResult = await window.api.downloadInstallers(imported)
+    if (!dlResult.success) {
+      ElMessage.error(dlResult.error)
+      return
+    }
+    if (dlResult.data.canceled) {
+      ElMessage.info('已取消下载')
+      return
+    }
+
+    const data = dlResult.data
+    if (data.failed.length > 0) {
+      ElMessage.warning(`下载完成：成功 ${data.succeeded}/${data.total} 个，失败 ${data.failed.length} 个`)
+      console.warn('下载失败项：', data.failed)
+    }
+    else {
+      ElMessage.success(`已下载 ${data.succeeded} 个安装包到 ${data.directory}`)
+    }
+  }
+  catch (e) {
+    ElMessage.error(e instanceof Error
+      ? e.message
+      : String(e))
+  }
+  finally {
+    importing.value = false
+  }
+}
+
 onMounted(() => {
   scan()
 })
@@ -91,7 +144,10 @@ onMounted(() => {
           clearable
           class="search"
         />
-        <el-button type="primary" :loading="exporting" @click="exportApps">
+        <el-button type="primary" :loading="importing" @click="importApps">
+          导入并下载
+        </el-button>
+        <el-button :loading="exporting" @click="exportApps">
           导出应用设置
         </el-button>
         <el-button :loading="loading" @click="scan">

@@ -5,6 +5,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 const api: InstallerApi = {
   scanInstalledApps: () => ipcRenderer.invoke(IPC_CHANNELS.scanInstalledApps),
   exportInstalledApps: () => ipcRenderer.invoke(IPC_CHANNELS.exportInstalledApps),
+  importInstalledApps: () => ipcRenderer.invoke(IPC_CHANNELS.importInstalledApps),
+  downloadInstallers: apps => ipcRenderer.invoke(IPC_CHANNELS.downloadInstallers, apps),
 }
 
 contextBridge.exposeInMainWorld('api', api)
