@@ -24,7 +24,7 @@ export const IPC_CHANNELS = {
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
 
 /** preload 通过 contextBridge 暴露给 renderer 的 API（window.api） */
-export interface DesktopApi {
+export interface InstallerApi {
   getAppInfo: () => Promise<AppInfo>
   ping: () => Promise<string>
 }

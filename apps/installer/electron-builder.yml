@@ -1,4 +1,4 @@
-appId: com.installer.desktop
+appId: com.installer.installer
 productName: installer
 # electron-builder 需要固定版本号；需与 pnpm-workspace.yaml 中 catalog.electron 保持一致
 electronVersion: 45.6.1

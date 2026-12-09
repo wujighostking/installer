@@ -40,7 +40,7 @@ catalog:
   lint-staged: ^16.4.0
 
   # Electron
-  # 注意：升级 electron 时需同步 apps/desktop/electron-builder.yml 中的 electronVersion
+  # 注意：升级 electron 时需同步 apps/installer/electron-builder.yml 中的 electronVersion
   electron: ^45.6.1
   electron-vite: ^6.0.0
   electron-builder: ^26.18.0

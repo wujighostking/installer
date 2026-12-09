@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 
-import type { DesktopApi } from '@installer/shared'
+import type { InstallerApi } from '@installer/shared'
 
 declare global {
   interface Window {
-    api: DesktopApi
+    api: InstallerApi
   }
 }
 
