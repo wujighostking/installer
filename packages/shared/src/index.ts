@@ -40,30 +40,20 @@ export interface ImportInstalledAppsResult {
   filePath?: string
 }
 
-/** 单个安装包下载失败信息 */
-export interface DownloadFailure {
-  /** 应用名称 */
-  name: string
-  /** 下载地址 */
-  url: string
-  /** 失败原因 */
-  error: string
-}
-
-/** 下载安装包的最终结果 */
-export interface DownloadInstallersResult {
-  /** 是否已取消（用户未选择下载目录） */
+/** 单个应用安装的最终结果 */
+export interface InstallAppResult {
+  /** 是否已取消（用户未选择安装包） */
   canceled: boolean
-  /** 下载目标目录（未取消时存在） */
-  directory?: string
-  /** 有下载地址、需要下载的应用总数 */
-  total: number
-  /** 下载成功的数量 */
-  succeeded: number
-  /** 因缺少下载地址而被跳过的应用数 */
-  skipped: number
-  /** 下载失败列表 */
-  failed: DownloadFailure[]
+  /** 应用唯一标识 */
+  appId: string
+  /** 应用显示名称 */
+  appName: string
+  /** 是否安装成功 */
+  success: boolean
+  /** 失败原因（成功时为空） */
+  error?: string
+  /** 实际安装路径（成功且能确定时存在） */
+  installedPath?: string
 }
 
 /** IPC 通道名集中管理，保证 main 与 renderer 两侧一致 */
@@ -71,7 +61,7 @@ export const IPC_CHANNELS = {
   scanInstalledApps: 'app:scan-installed-apps',
   exportInstalledApps: 'app:export-installed-apps',
   importInstalledApps: 'app:import-installed-apps',
-  downloadInstallers: 'app:download-installers',
+  installApp: 'app:install-app',
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
@@ -81,5 +71,5 @@ export interface InstallerApi {
   scanInstalledApps: () => Promise<IpcResult<InstalledApp[]>>
   exportInstalledApps: (apps: InstalledApp[]) => Promise<IpcResult<ExportInstalledAppsResult>>
   importInstalledApps: () => Promise<IpcResult<ImportInstalledAppsResult>>
-  downloadInstallers: (apps: InstalledApp[]) => Promise<IpcResult<DownloadInstallersResult>>
+  installApp: (app: InstalledApp) => Promise<IpcResult<InstallAppResult>>
 }

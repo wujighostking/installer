@@ -6,7 +6,7 @@ const api: InstallerApi = {
   scanInstalledApps: () => ipcRenderer.invoke(IPC_CHANNELS.scanInstalledApps),
   exportInstalledApps: apps => ipcRenderer.invoke(IPC_CHANNELS.exportInstalledApps, apps),
   importInstalledApps: () => ipcRenderer.invoke(IPC_CHANNELS.importInstalledApps),
-  downloadInstallers: apps => ipcRenderer.invoke(IPC_CHANNELS.downloadInstallers, apps),
+  installApp: app => ipcRenderer.invoke(IPC_CHANNELS.installApp, app),
 }
 
 contextBridge.exposeInMainWorld('api', api)

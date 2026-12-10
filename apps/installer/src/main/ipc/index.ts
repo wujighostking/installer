@@ -1,20 +1,61 @@
 import type {
-  DownloadInstallersResult,
   ExportInstalledAppsResult,
   ImportInstalledAppsResult,
+  InstallAppResult,
   InstalledApp,
   IpcResult,
 } from '@installer/shared'
 import { readFile, writeFile } from 'node:fs/promises'
+import process from 'node:process'
 import { IPC_CHANNELS } from '@installer/shared'
 import { dialog, ipcMain } from 'electron'
-import { downloadInstallers } from '../downloader'
+import { installApp } from '../installer'
 import { scanInstalledApps } from '../scanner'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
     : String(error)
+}
+
+function asString(value: unknown): string {
+  return typeof value === 'string'
+    ? value
+    : ''
+}
+
+/** 按平台返回可选的安装包文件扩展名过滤器 */
+function installerFilters(): { name: string, extensions: string[] }[] {
+  switch (process.platform) {
+    case 'darwin':
+      return [
+        {
+          name: '安装包',
+          extensions: ['dmg', 'pkg', 'app', 'zip'],
+        },
+      ]
+    case 'win32':
+      return [
+        {
+          name: '安装包',
+          extensions: ['exe', 'msi'],
+        },
+      ]
+    case 'linux':
+      return [
+        {
+          name: '安装包',
+          extensions: ['deb', 'rpm'],
+        },
+      ]
+    default:
+      return [
+        {
+          name: '安装包',
+          extensions: ['*'],
+        },
+      ]
+  }
 }
 
 /** 解析导入文件内容，兼容 { apps: [...] } 与裸数组两种格式 */
@@ -32,15 +73,12 @@ function parseImportedApps(raw: unknown): InstalledApp[] {
     const record = (item && typeof item === 'object'
       ? item
       : {}) as Record<string, unknown>
-    const str = (value: unknown): string => typeof value === 'string'
-      ? value
-      : ''
     return {
-      id: str(record.id) || `imported-${index}`,
-      name: str(record.name) || `导入应用 ${index + 1}`,
-      version: str(record.version),
-      path: str(record.path),
-      downloadUrl: str(record.downloadUrl),
+      id: asString(record.id) || `imported-${index}`,
+      name: asString(record.name) || `导入应用 ${index + 1}`,
+      version: asString(record.version),
+      path: asString(record.path),
+      downloadUrl: asString(record.downloadUrl),
     } satisfies InstalledApp
   })
 }
@@ -141,55 +179,50 @@ export function registerAppIpc(): void {
   )
 
   ipcMain.handle(
-    IPC_CHANNELS.downloadInstallers,
-    async (_event, apps: InstalledApp[]): Promise<IpcResult<DownloadInstallersResult>> => {
+    IPC_CHANNELS.installApp,
+    async (_event, app: unknown): Promise<IpcResult<InstallAppResult>> => {
       try {
-        const list = Array.isArray(apps)
-          ? apps
-          : []
-        const downloadable = list.filter(app => Boolean(app.downloadUrl))
-        const skipped = list.length - downloadable.length
-        if (downloadable.length === 0) {
-          return {
-            success: true,
-            data: {
-              canceled: false,
-              total: 0,
-              succeeded: 0,
-              skipped,
-              failed: [],
-            },
-          }
+        const record = (app && typeof app === 'object'
+          ? app
+          : {}) as Record<string, unknown>
+        const target: InstalledApp = {
+          id: asString(record.id),
+          name: asString(record.name),
+          version: asString(record.version),
+          path: asString(record.path),
+          downloadUrl: asString(record.downloadUrl),
         }
+        if (!target.name && !target.id)
+          throw new Error('无效的应用信息')
 
         const result = await dialog.showOpenDialog({
-          title: '选择安装包下载目录',
-          properties: ['openDirectory', 'createDirectory'],
+          title: `选择「${target.name}」的安装包`,
+          filters: installerFilters(),
+          properties: ['openFile'],
         })
         if (result.canceled || result.filePaths.length === 0) {
           return {
             success: true,
             data: {
               canceled: true,
-              total: downloadable.length,
-              succeeded: 0,
-              skipped,
-              failed: [],
+              appId: target.id,
+              appName: target.name,
+              success: false,
             },
           }
         }
 
-        const directory = result.filePaths[0]!
-        const outcome = await downloadInstallers(downloadable, directory)
+        const installerPath = result.filePaths[0]!
+        const outcome = await installApp(target, installerPath)
         return {
           success: true,
           data: {
             canceled: false,
-            directory,
-            total: downloadable.length,
-            succeeded: outcome.succeeded.length,
-            skipped,
-            failed: outcome.failed,
+            appId: target.id,
+            appName: target.name,
+            success: outcome.success,
+            error: outcome.error,
+            installedPath: outcome.installedPath,
           },
         }
       }

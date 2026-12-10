@@ -10,6 +10,8 @@ const error = ref('')
 const keyword = ref('')
 const apps = ref<InstalledApp[]>([])
 const selectedApps = ref<InstalledApp[]>([])
+const installingId = ref<string | null>(null)
+const isImported = ref(false)
 const tableRef = ref<{
   clearSelection: () => void
   toggleAllSelection: () => void
@@ -37,6 +39,7 @@ async function scan(): Promise<void> {
     const result = await window.api.scanInstalledApps()
     if (result.success) {
       apps.value = result.data
+      isImported.value = false
       await selectAllRows()
     }
     else {
@@ -70,7 +73,9 @@ async function exportApps(): Promise<void> {
   }
   exporting.value = true
   try {
-    const result = await window.api.exportInstalledApps(selectedApps.value)
+    const result = await window.api.exportInstalledApps(
+      selectedApps.value.map(app => ({ ...app })),
+    )
     if (result.success) {
       if (result.data.exported)
         ElMessage.success(`已导出：${result.data.filePath}`)
@@ -106,33 +111,9 @@ async function importApps(): Promise<void> {
 
     const imported = importResult.data.apps
     apps.value = imported
+    isImported.value = true
     await selectAllRows()
     ElMessage.success(`已导入 ${imported.length} 个应用：${importResult.data.filePath}`)
-
-    const downloadable = imported.filter(app => app.downloadUrl)
-    if (downloadable.length === 0) {
-      ElMessage.warning('导入的应用中没有可用的下载地址')
-      return
-    }
-
-    const dlResult = await window.api.downloadInstallers(imported)
-    if (!dlResult.success) {
-      ElMessage.error(dlResult.error)
-      return
-    }
-    if (dlResult.data.canceled) {
-      ElMessage.info('已取消下载')
-      return
-    }
-
-    const data = dlResult.data
-    if (data.failed.length > 0) {
-      ElMessage.warning(`下载完成：成功 ${data.succeeded}/${data.total} 个，失败 ${data.failed.length} 个`)
-      console.warn('下载失败项：', data.failed)
-    }
-    else {
-      ElMessage.success(`已下载 ${data.succeeded} 个安装包到 ${data.directory}`)
-    }
   }
   catch (e) {
     ElMessage.error(e instanceof Error
@@ -141,6 +122,39 @@ async function importApps(): Promise<void> {
   }
   finally {
     importing.value = false
+  }
+}
+
+async function handleInstall(app: InstalledApp): Promise<void> {
+  installingId.value = app.id
+  try {
+    const result = await window.api.installApp({ ...app })
+    if (!result.success) {
+      ElMessage.error(result.error)
+      return
+    }
+    const data = result.data
+    if (data.canceled) {
+      ElMessage.info(`已取消安装「${data.appName}」`)
+      return
+    }
+    if (data.success) {
+      if (data.installedPath)
+        ElMessage.success(`已安装「${data.appName}」到 ${data.installedPath}`)
+      else
+        ElMessage.success(`已安装「${data.appName}」`)
+    }
+    else {
+      ElMessage.error(`安装「${data.appName}」失败：${data.error}`)
+    }
+  }
+  catch (e) {
+    ElMessage.error(e instanceof Error
+      ? e.message
+      : String(e))
+  }
+  finally {
+    installingId.value = null
   }
 }
 
@@ -166,7 +180,7 @@ onMounted(() => {
           class="search"
         />
         <el-button type="primary" :loading="importing" @click="importApps">
-          导入并下载
+          导入应用设置
         </el-button>
         <el-button :loading="exporting" @click="exportApps">
           导出应用设置
@@ -201,6 +215,19 @@ onMounted(() => {
       <el-table-column prop="version" label="版本" width="120" show-overflow-tooltip />
       <el-table-column prop="id" label="标识" min-width="200" show-overflow-tooltip />
       <el-table-column prop="path" label="安装路径" min-width="280" show-overflow-tooltip />
+      <el-table-column v-if="isImported" label="操作" width="100" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            size="small"
+            type="primary"
+            :loading="installingId === row.id"
+            :disabled="installingId !== null && installingId !== row.id"
+            @click="handleInstall(row as InstalledApp)"
+          >
+            安装
+          </el-button>
+        </template>
+      </el-table-column>
     </el-table>
   </div>
 </template>
