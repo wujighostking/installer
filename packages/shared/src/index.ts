@@ -79,7 +79,7 @@ export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
 /** preload 通过 contextBridge 暴露给 renderer 的 API（window.api） */
 export interface InstallerApi {
   scanInstalledApps: () => Promise<IpcResult<InstalledApp[]>>
-  exportInstalledApps: () => Promise<IpcResult<ExportInstalledAppsResult>>
+  exportInstalledApps: (apps: InstalledApp[]) => Promise<IpcResult<ExportInstalledAppsResult>>
   importInstalledApps: () => Promise<IpcResult<ImportInstalledAppsResult>>
   downloadInstallers: (apps: InstalledApp[]) => Promise<IpcResult<DownloadInstallersResult>>
 }

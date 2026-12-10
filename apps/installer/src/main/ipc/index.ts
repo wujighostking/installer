@@ -61,9 +61,11 @@ export function registerAppIpc(): void {
 
   ipcMain.handle(
     IPC_CHANNELS.exportInstalledApps,
-    async (): Promise<IpcResult<ExportInstalledAppsResult>> => {
+    async (_event, apps: InstalledApp[]): Promise<IpcResult<ExportInstalledAppsResult>> => {
       try {
-        const apps = await scanInstalledApps()
+        const list = Array.isArray(apps)
+          ? apps
+          : []
         const result = await dialog.showSaveDialog({
           title: '导出应用设置',
           defaultPath: 'installed-apps.json',
@@ -83,7 +85,7 @@ export function registerAppIpc(): void {
 
         const payload = {
           exportedAt: new Date().toISOString(),
-          apps,
+          apps: list,
         }
         await writeFile(result.filePath, JSON.stringify(payload, null, 2), 'utf8')
         return {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { InstalledApp } from '@installer/shared'
 import { ElMessage } from 'element-plus'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 
 const loading = ref(false)
 const exporting = ref(false)
@@ -9,6 +9,11 @@ const importing = ref(false)
 const error = ref('')
 const keyword = ref('')
 const apps = ref<InstalledApp[]>([])
+const selectedApps = ref<InstalledApp[]>([])
+const tableRef = ref<{
+  clearSelection: () => void
+  toggleAllSelection: () => void
+}>()
 
 const filteredApps = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
@@ -32,6 +37,7 @@ async function scan(): Promise<void> {
     const result = await window.api.scanInstalledApps()
     if (result.success) {
       apps.value = result.data
+      await selectAllRows()
     }
     else {
       error.value = result.error
@@ -47,10 +53,24 @@ async function scan(): Promise<void> {
   }
 }
 
+function handleSelectionChange(selection: InstalledApp[]): void {
+  selectedApps.value = selection
+}
+
+async function selectAllRows(): Promise<void> {
+  await nextTick()
+  tableRef.value?.clearSelection()
+  tableRef.value?.toggleAllSelection()
+}
+
 async function exportApps(): Promise<void> {
+  if (selectedApps.value.length === 0) {
+    ElMessage.warning('请先勾选要导出的应用')
+    return
+  }
   exporting.value = true
   try {
-    const result = await window.api.exportInstalledApps()
+    const result = await window.api.exportInstalledApps(selectedApps.value)
     if (result.success) {
       if (result.data.exported)
         ElMessage.success(`已导出：${result.data.filePath}`)
@@ -86,6 +106,7 @@ async function importApps(): Promise<void> {
 
     const imported = importResult.data.apps
     apps.value = imported
+    await selectAllRows()
     ElMessage.success(`已导入 ${imported.length} 个应用：${importResult.data.filePath}`)
 
     const downloadable = imported.filter(app => app.downloadUrl)
@@ -166,12 +187,15 @@ onMounted(() => {
     />
 
     <el-table
+      ref="tableRef"
       :data="filteredApps"
       border
       stripe
       :empty-text="loading ? '正在扫描本机已安装应用…' : '未扫描到应用'"
       class="table"
+      @selection-change="handleSelectionChange"
     >
+      <el-table-column type="selection" width="55" align="center" />
       <el-table-column type="index" label="#" width="60" align="center" />
       <el-table-column prop="name" label="名称" min-width="180" show-overflow-tooltip />
       <el-table-column prop="version" label="版本" width="120" show-overflow-tooltip />
