@@ -36,3 +36,48 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
+
+  package:
+    name: Package (${{ matrix.name }})
+    # 仅在 main 分支（或手动触发）时打包并上传产物供下载测试
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: win
+          - os: macos-latest
+            name: mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Package
+        run: pnpm make
+        env:
+          # 无签名证书时跳过 macOS 代码签名自动发现，避免打包卡住或失败
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.name }}
+          path: |
+            apps/installer/release/*.exe
+            apps/installer/release/*.dmg
+            apps/installer/release/*.zip
+          if-no-files-found: error
