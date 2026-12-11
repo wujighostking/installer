@@ -38,7 +38,7 @@ function installerFilters(): { name: string, extensions: string[] }[] {
       return [
         {
           name: '安装包',
-          extensions: ['exe', 'msi'],
+          extensions: ['exe', 'msi', 'zip'],
         },
       ]
     case 'linux':

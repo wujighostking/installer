@@ -1,7 +1,7 @@
 import type { InstalledApp } from '@installer/shared'
 import { execFile } from 'node:child_process'
 import { mkdir, readdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
@@ -35,6 +35,11 @@ function shellQuote(value: string): string {
 /** 转义 AppleScript 字符串字面量（反斜杠与双引号） */
 function appleScriptQuote(value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+/** 单引号包裹并转义内部单引号（PowerShell 用双单引号转义） */
+function psQuote(value: string): string {
+  return `'${value.replace(/'/g, `''`)}'`
 }
 
 /** 以管理员权限执行一条 shell 命令（macOS 通过 osascript 触发系统授权框） */
@@ -151,9 +156,32 @@ async function installMac(app: InstalledApp, installerPath: string): Promise<Ins
 
 // ---------- Windows ----------
 
+/** 期望安装路径：优先使用扫描记录的 path，缺失时回退到用户本地应用数据目录 */
+function resolveWindowsTarget(app: InstalledApp): string {
+  if (app.path)
+    return app.path
+  const name = app.name || app.id || 'InstalledApp'
+  return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), name)
+}
+
+/** 将 .zip 压缩包解压到目标安装路径（使用系统自带的 PowerShell Expand-Archive） */
+async function installWindowsZip(zip: string, target: string): Promise<InstallOutcome> {
+  await mkdir(target, { recursive: true })
+  const script = `$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath ${psQuote(zip)} -DestinationPath ${psQuote(target)} -Force`
+  await run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    script,
+  ])
+  return { success: true, installedPath: target }
+}
+
 async function installWindows(app: InstalledApp, installerPath: string): Promise<InstallOutcome> {
   const ext = extname(installerPath).toLowerCase()
   const targetDir = app.path || ''
+  if (ext === '.zip')
+    return installWindowsZip(installerPath, resolveWindowsTarget(app))
   // 注意：静默安装参数因安装器而异（NSIS 用 /S，Inno Setup 用 /VERYSILENT），
   // 此处仅覆盖常见 NSIS 与 MSI 场景，其他安装器需按实际类型补充参数。
   if (ext === '.msi') {
